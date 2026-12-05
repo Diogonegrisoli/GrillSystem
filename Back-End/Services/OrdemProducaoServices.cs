@@ -64,8 +64,10 @@ public class OrdemProducaoServices
             ?? throw new ValidationException("O status da ordem deve ser informado.");
         if (status == StatusOrdem.Finalizado)
         {
-            throw new RegraNegocioException(
-                "Use a operação específica de finalização para concluir a ordem.");
+            if (ordem.Quantidade != data.Quantidade || ordem.DataInicio != data.DataInicio || ordem.Tipo != tipo)
+                throw new RegraNegocioException(
+                    "Para finalizar, mantenha a quantidade, a data e o tipo atuais da ordem.");
+            return await Finalizar(id, cancellationToken);
         }
         if (ordem.Status == StatusOrdem.EmAndamento && status == StatusOrdem.Pendente)
         {
@@ -109,24 +111,44 @@ public class OrdemProducaoServices
                 "Somente uma ordem em andamento pode ser finalizada.");
         }
 
-        var vinculo = await _context.ProdutosOrdensProducao
+        var vinculos = await _context.ProdutosOrdensProducao
             .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.OrdemProducaoId == id, cancellationToken)
-            ?? throw new RegraNegocioException("A ordem não possui um produto associado.");
-        var composicao = await _context.ProdutosMateriasPrimas
-            .AsNoTracking()
-            .Where(x => x.ProdutoId == vinculo.ProdutoId)
-            .OrderBy(x => x.MateriaPrimaId)
+            .Where(x => x.OrdemProducaoId == id)
+            .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
-        if (composicao.Count == 0)
+        if (vinculos.Count == 0)
+            throw new RegraNegocioException("A ordem não possui produtos associados.");
+        var produtosIds = vinculos.Select(x => x.ProdutoId).ToArray();
+        var composicoes = await _context.ProdutosMateriasPrimas
+            .AsNoTracking()
+            .Where(x => produtosIds.Contains(x.ProdutoId))
+            .OrderBy(x => x.ProdutoId).ThenBy(x => x.MateriaPrimaId)
+            .ToListAsync(cancellationToken);
+        if (produtosIds.Any(produtoId => !composicoes.Any(x => x.ProdutoId == produtoId)))
         {
-            throw new RegraNegocioException("O produto não possui uma composição cadastrada.");
+            throw new RegraNegocioException("Todos os produtos da ordem devem possuir uma composição cadastrada.");
         }
-        if (composicao.Any(x => x.QuantidadeNecessaria <= 0))
+        if (composicoes.Any(x => x.QuantidadeNecessaria <= 0))
         {
             throw new RegraNegocioException(
                 "A composição possui matéria-prima sem quantidade necessária válida. Revise a ficha técnica do produto.");
         }
+
+        var materiasIds = composicoes.Select(x => x.MateriaPrimaId).Distinct().ToArray();
+        var custosCompras = (await _context.PedidosCompraMateriasPrimas
+                .AsNoTracking()
+                .Where(x => materiasIds.Contains(x.MateriaPrimaId) && x.CustoUnitario > 0)
+                .OrderByDescending(x => x.PedidoCompraId).ThenByDescending(x => x.Id)
+                .ToListAsync(cancellationToken))
+            .GroupBy(x => x.MateriaPrimaId)
+            .ToDictionary(x => x.Key, x => x.First().CustoUnitario);
+        var custosMovimentacoes = (await _context.MovimentacoesEstoque
+                .AsNoTracking()
+                .Where(x => materiasIds.Contains(x.MateriaPrimaId) && x.CustoUnitario > 0)
+                .OrderByDescending(x => x.Data).ThenByDescending(x => x.Id)
+                .ToListAsync(cancellationToken))
+            .GroupBy(x => x.MateriaPrimaId)
+            .ToDictionary(x => x.Key, x => x.First().CustoUnitario);
 
         DateOnly dataFinalizacao = DateOnly.FromDateTime(DateTime.Today);
         if (dataFinalizacao < ordem.DataInicio)
@@ -148,46 +170,48 @@ public class OrdemProducaoServices
                 "A ordem já foi finalizada ou alterada por outra operação.");
         }
 
-        foreach (var item in composicao)
+        foreach (var vinculo in vinculos)
         {
-            decimal consumo = item.QuantidadeNecessaria * ordem.Quantidade;
-            int atualizados = await _context.MateriasPrimas
-                .Where(x => x.Id == item.MateriaPrimaId && x.Situacao == SituacaoCadastro.Ativo
-                    && x.Quantidade >= consumo)
+            int quantidadeProduzir = vinculo.Quantidade > 0 ? vinculo.Quantidade : ordem.Quantidade;
+            foreach (var item in composicoes.Where(x => x.ProdutoId == vinculo.ProdutoId))
+            {
+                decimal consumo = item.QuantidadeNecessaria * quantidadeProduzir;
+                decimal custoUnitario = custosCompras.GetValueOrDefault(
+                    item.MateriaPrimaId, custosMovimentacoes.GetValueOrDefault(item.MateriaPrimaId));
+                int atualizados = await _context.MateriasPrimas
+                    .Where(x => x.Id == item.MateriaPrimaId && x.Situacao == SituacaoCadastro.Ativo
+                        && x.Quantidade >= consumo)
+                    .ExecuteUpdateAsync(
+                        setters => setters.SetProperty(
+                            x => x.Quantidade,
+                            x => x.Quantidade - consumo),
+                        cancellationToken);
+                if (atualizados == 0)
+                    throw new RegraNegocioException(
+                        $"Estoque insuficiente para a matéria-prima {item.MateriaPrimaId}.");
+
+                _context.MovimentacoesEstoque.Add(new MovimentacaoEstoque(
+                    TipoMovimentacao.Saida,
+                    consumo,
+                    custoUnitario,
+                    dataFinalizacao,
+                    $"Consumo da ordem de produção #{ordem.Id}",
+                    item.MateriaPrimaId)
+                {
+                    Origem = OrigemMovimentacaoEstoque.Producao,
+                    OrdemProducaoId = ordem.Id
+                });
+            }
+
+            int produtoAtualizado = await _context.Produtos
+                .Where(x => x.Id == vinculo.ProdutoId)
                 .ExecuteUpdateAsync(
                     setters => setters.SetProperty(
                         x => x.Quantidade,
-                        x => x.Quantidade - consumo),
+                        x => x.Quantidade + quantidadeProduzir),
                     cancellationToken);
-            if (atualizados == 0)
-            {
-                throw new RegraNegocioException(
-                    $"Estoque insuficiente para a matéria-prima {item.MateriaPrimaId}.");
-            }
-
-            _context.MovimentacoesEstoque.Add(new MovimentacaoEstoque(
-                TipoMovimentacao.Saida,
-                consumo,
-                0,
-                dataFinalizacao,
-                $"Consumo da ordem de produção #{ordem.Id}",
-                item.MateriaPrimaId)
-            {
-                Origem = OrigemMovimentacaoEstoque.Producao,
-                OrdemProducaoId = ordem.Id
-            });
-        }
-
-        int produtoAtualizado = await _context.Produtos
-            .Where(x => x.Id == vinculo.ProdutoId)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(
-                    x => x.Quantidade,
-                    x => x.Quantidade + ordem.Quantidade),
-                cancellationToken);
-        if (produtoAtualizado == 0)
-        {
-            throw new KeyNotFoundException($"O produto com o id {vinculo.ProdutoId} não foi localizado.");
+            if (produtoAtualizado == 0)
+                throw new KeyNotFoundException($"O produto com o id {vinculo.ProdutoId} não foi localizado.");
         }
 
         ordem.Status = StatusOrdem.Finalizado;
@@ -217,25 +241,24 @@ public class OrdemProducaoServices
         int ordemId,
         CancellationToken cancellationToken)
     {
-        int? produtoId = await _context.ProdutosOrdensProducao
+        var produtosIds = await _context.ProdutosOrdensProducao
             .Where(x => x.OrdemProducaoId == ordemId)
-            .Select(x => (int?)x.ProdutoId)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (!produtoId.HasValue)
+            .Select(x => x.ProdutoId)
+            .ToListAsync(cancellationToken);
+        if (produtosIds.Count == 0)
         {
             throw new RegraNegocioException(
                 "Associe um produto antes de iniciar a ordem de produção.");
         }
 
-        bool composicaoValida = await _context.ProdutosMateriasPrimas
-            .AnyAsync(
-                x => x.ProdutoId == produtoId.Value && x.QuantidadeNecessaria > 0,
-                cancellationToken);
+        int produtosComComposicao = await _context.ProdutosMateriasPrimas
+            .Where(x => produtosIds.Contains(x.ProdutoId) && x.QuantidadeNecessaria > 0)
+            .Select(x => x.ProdutoId).Distinct().CountAsync(cancellationToken);
         bool composicaoInvalida = await _context.ProdutosMateriasPrimas
             .AnyAsync(
-                x => x.ProdutoId == produtoId.Value && x.QuantidadeNecessaria <= 0,
+                x => produtosIds.Contains(x.ProdutoId) && x.QuantidadeNecessaria <= 0,
                 cancellationToken);
-        if (!composicaoValida || composicaoInvalida)
+        if (produtosComComposicao != produtosIds.Distinct().Count() || composicaoInvalida)
         {
             throw new RegraNegocioException(
                 "Cadastre uma ficha técnica válida para o produto antes de iniciar a produção.");

@@ -61,5 +61,6 @@ namespace GrillSystem.Dto
         int FuncionarioId,
         string NomeFuncionario,
         bool Bloqueado,
-        IReadOnlyCollection<string> Perfis);
+        IReadOnlyCollection<string> Perfis,
+        IReadOnlyCollection<string> Permissoes);
 }

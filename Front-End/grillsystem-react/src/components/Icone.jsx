@@ -1,4 +1,4 @@
-const paths = {
+const caminhos = {
   home: 'M3 10.8 12 3l9 7.8V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10.8Z',
   users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   handshake: 'm8 11 2 2 4-4M12 15l2 2 4-4M3 8l4-4 5 2 5-2 4 4-3 7-4 4-7-7-4-4Z',
@@ -13,6 +13,7 @@ const paths = {
   cash: 'M3 6h18v12H3zM7 10H5m14 4h-2m-5 2a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   payable: 'M12 3v18m-5-5 5 5 5-5M5 5h14',
   receivable: 'M12 21V3m-5 5 5-5 5 5M5 19h14',
+  report: 'M5 3h14v18H5V3Zm4 13v-3m3 3V8m3 8v-5',
   pin: 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Zm-8 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
   menu: 'M4 6h16M4 12h16M4 18h16',
   logout: 'M10 17l5-5-5-5m5 5H3m12-9h5a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-5',
@@ -26,10 +27,10 @@ const paths = {
   chevron: 'm9 18 6-6-6-6',
 }
 
-export default function Icon({ name, size = 24, className = '' }) {
+export default function Icone({ nome, tamanho = 24, classe = '' }) {
   return (
-    <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={paths[name] || paths.box} />
+    <svg className={`icon ${classe}`} width={tamanho} height={tamanho} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={caminhos[nome] || caminhos.box} />
     </svg>
   )
 }

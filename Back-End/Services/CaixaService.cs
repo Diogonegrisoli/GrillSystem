@@ -24,11 +24,9 @@ public sealed class CaixaService(AppDbContext context)
 
     public async Task<Caixa> Abrir(AbrirCaixaDto dto, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(dto.Descricao))
-            throw new ValidationException("Informe a descrição do caixa.");
         var caixa = new Caixa
         {
-            Descricao = dto.Descricao.Trim(),
+            Descricao = dto.Descricao?.Trim() ?? string.Empty,
             Tipo = dto.Tipo ?? throw new ValidationException("Informe o tipo do caixa."),
             SaldoInicial = dto.SaldoInicial,
             SaldoFinal = dto.SaldoInicial,
@@ -39,12 +37,13 @@ public sealed class CaixaService(AppDbContext context)
         return caixa;
     }
 
-    public async Task<Caixa> Fechar(int caixaId, CancellationToken ct)
+    public async Task<Caixa> Fechar(int caixaId, FecharCaixaDto dto, CancellationToken ct)
     {
         int alterados = await context.Caixas
             .Where(x => x.Id == caixaId && x.Situacao == SituacaoCaixa.Aberto)
             .ExecuteUpdateAsync(x => x
                 .SetProperty(c => c.Situacao, SituacaoCaixa.Fechado)
+                .SetProperty(c => c.SaldoFinal, dto.SaldoFinal)
                 .SetProperty(c => c.DataFechamento, DateTime.UtcNow), ct);
         if (alterados == 0)
         {

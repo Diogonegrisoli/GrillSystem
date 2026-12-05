@@ -25,9 +25,8 @@ public class ProdutoServices
 
     public async Task<Produto> Create(ProdutoDto data, CancellationToken cancellationToken = default)
     {
-        string codigo = data.Codigo.Trim();
-        await ValidarCodigo(codigo, null, cancellationToken);
-        var produto = new Produto(codigo, data.Descricao.Trim(), data.Preco, 0)
+        string codigo = $"PR-{Guid.NewGuid():N}"[..11].ToUpperInvariant();
+        var produto = new Produto(codigo, data.Descricao.Trim(), data.Preco, data.Quantidade)
         {
             EstoqueMinimo = data.EstoqueMinimo,
             UnidadeMedida = data.UnidadeMedida,
@@ -45,11 +44,9 @@ public class ProdutoServices
     {
         var produto = await _context.Produtos.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException($"O produto com o id {id} não foi localizado.");
-        string codigo = data.Codigo.Trim();
-        await ValidarCodigo(codigo, id, cancellationToken);
-        produto.Codigo = codigo;
         produto.Descricao = data.Descricao.Trim();
         produto.Preco = data.Preco;
+        produto.Quantidade = data.Quantidade;
         produto.EstoqueMinimo = data.EstoqueMinimo;
         produto.UnidadeMedida = data.UnidadeMedida;
         produto.Situacao = data.Situacao;
@@ -73,16 +70,4 @@ public class ProdutoServices
         return produto;
     }
 
-    private async Task ValidarCodigo(
-        string codigo,
-        int? ignorarId,
-        CancellationToken cancellationToken)
-    {
-        if (await _context.Produtos.AnyAsync(
-                x => x.Codigo == codigo && (!ignorarId.HasValue || x.Id != ignorarId),
-                cancellationToken))
-        {
-            throw new ConflitoNegocioException("O código do produto já está cadastrado.");
-        }
-    }
 }

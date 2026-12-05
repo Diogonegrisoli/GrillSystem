@@ -61,7 +61,8 @@ public class CategoriaFinanceiraService
         var categoria = await _context.CategoriasFinanceiras
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException($"A categoria financeira com o id {id} não foi localizada.");
-        if (await _context.Lancamentos.AnyAsync(x => x.CategoriaFinanceiraId == id, cancellationToken))
+        if (await _context.Lancamentos.AnyAsync(x => x.CategoriaFinanceiraId == id, cancellationToken) ||
+            await _context.ContasPagar.AnyAsync(x => x.CategoriaFinanceiraId == id, cancellationToken))
         {
             throw new ConflitoNegocioException("A categoria possui lançamentos e não pode ser excluída.");
         }

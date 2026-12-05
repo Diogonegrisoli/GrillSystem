@@ -58,7 +58,7 @@ public class ClienteServices
             SomenteDigitos(data.Telefone),
             data.Endereco.Trim())
         {
-            Email = data.Email.Trim(),
+            Email = (data.Email ?? string.Empty).Trim(),
             Celular = SomenteDigitos(data.Celular),
             Observacoes = data.Observacoes.Trim()
         };
@@ -102,7 +102,7 @@ public class ClienteServices
         }
         cliente.Endereco = data.Endereco.Trim();
         cliente.Telefone = SomenteDigitos(data.Telefone);
-        cliente.Email = data.Email.Trim();
+        cliente.Email = (data.Email ?? string.Empty).Trim();
         cliente.Celular = SomenteDigitos(data.Celular);
         cliente.Observacoes = data.Observacoes.Trim();
         cliente.Situacao = data.Situacao;

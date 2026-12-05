@@ -44,6 +44,12 @@ namespace GrillSystem.Controllers
             }
         }
 
+        [HttpGet("custo-materia-prima/{materiaPrimaId:int}")]
+        public async Task<ActionResult<object>> GetCustoMateriaPrima(
+            int materiaPrimaId,
+            CancellationToken cancellationToken) =>
+            Ok(new { custoUnitario = await _service.ObterUltimoCusto(materiaPrimaId, cancellationToken) });
+
         [HttpPost]
         public async Task<ActionResult<MovimentacaoEstoque>> Create(
             [FromBody] MovimentacaoEstoqueDto data,

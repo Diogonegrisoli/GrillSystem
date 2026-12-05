@@ -14,10 +14,9 @@ namespace GrillSystem.Dto
         [MaxLength(14, ErrorMessage = "CNPJ inválido!")]
         [MinLength(14, ErrorMessage = "CNPJ inválido!")]
         public string Cnpj { get; set; } = string.Empty;
-        [Required(ErrorMessage = "O e-mail deve ser informado!")]
         [MaxLength(250, ErrorMessage = "O e-mail deve ter no máximo 250 caracteres!")]
         [EmailAddress(ErrorMessage = "E-mail inválido!")]
-        public string Email { get; set; } = string.Empty;
+        public string? Email { get; set; }
         [MaxLength(300, ErrorMessage = "O endereço atingiu o número máximo de 300 caracteres!")]
         public string Endereco { get; set; } = string.Empty;
         [MaxLength(200)]
@@ -36,10 +35,9 @@ namespace GrillSystem.Dto
         [Required(ErrorMessage = "O nome fantasia deve ser informado!")]
         [MaxLength(200, ErrorMessage = "O nome fantasia deve ter no máximo 200 caracteres!")]
         public string NomeFantasia { get; set; } = string.Empty;
-        [Required(ErrorMessage = "O e-mail deve ser informado!")]
         [MaxLength(250, ErrorMessage = "O e-mail deve ter no máximo 250 caracteres!")]
         [EmailAddress(ErrorMessage = "E-mail inválido!")]
-        public string Email { get; set; } = string.Empty;
+        public string? Email { get; set; }
         [MaxLength(300, ErrorMessage = "O endereço atingiu o número máximo de 300 caracteres!")]
         public string Endereco { get; set; } = string.Empty;
         [MaxLength(200)]

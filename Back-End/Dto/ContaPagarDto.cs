@@ -13,9 +13,14 @@ namespace GrillSystem.Dto
         public DateTime? DataPagamento { get; set; }
         [Required(ErrorMessage = "A data do vencimento deve ser informada!")]
         public DateTime DataVencimento { get; set; }
-        [Required(ErrorMessage = "O pedido de compra deve ser informado!")]
         [Range(1, int.MaxValue)]
-        public int PedidoCompraId { get; set; }
+        public int? PedidoCompraId { get; set; }
+        [Range(0.01, double.MaxValue)]
+        public decimal? Valor { get; set; }
+        [Range(1, 120)]
+        public int Parcelas { get; set; } = 1;
+        [Range(1, int.MaxValue)]
+        public int? CategoriaFinanceiraId { get; set; }
         [MaxLength(1000)]
         public string Observacao { get; set; } = string.Empty;
     }
@@ -28,9 +33,16 @@ namespace GrillSystem.Dto
         public DateTime? DataPagamento { get; set; }
         [Required(ErrorMessage = "A data do vencimento deve ser informada!")]
         public DateTime DataVencimento { get; set; }
-        [Required(ErrorMessage = "O pedido de compra deve ser informado!")]
         [Range(1, int.MaxValue)]
-        public int PedidoCompraId { get; set; }
+        public int? PedidoCompraId { get; set; }
+        [Range(0.01, double.MaxValue)]
+        public decimal? Valor { get; set; }
+        [Range(1, 120)]
+        public int Parcelas { get; set; } = 1;
+        [Range(1, int.MaxValue)]
+        public int? CategoriaFinanceiraId { get; set; }
+        [EnumDataType(typeof(StatusContaPagar))]
+        public StatusContaPagar Status { get; set; } = StatusContaPagar.Pendente;
         [MaxLength(1000)]
         public string Observacao { get; set; } = string.Empty;
     }

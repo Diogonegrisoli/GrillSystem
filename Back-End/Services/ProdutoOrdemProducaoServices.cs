@@ -34,7 +34,7 @@ public class ProdutoOrdemProducaoServices
         CancellationToken cancellationToken = default)
     {
         await Validar(data, null, cancellationToken);
-        var vinculo = new ProdutoOrdemProducao(data.ProdutoId, data.OrdemProducaoId);
+        var vinculo = new ProdutoOrdemProducao(data.ProdutoId, data.OrdemProducaoId, data.Quantidade);
         _context.ProdutosOrdensProducao.Add(vinculo);
         await _context.SaveChangesAsync(cancellationToken);
         return vinculo;
@@ -52,6 +52,7 @@ public class ProdutoOrdemProducaoServices
         await Validar(data, id, cancellationToken);
         vinculo.ProdutoId = data.ProdutoId;
         vinculo.OrdemProducaoId = data.OrdemProducaoId;
+        vinculo.Quantidade = data.Quantidade;
         await _context.SaveChangesAsync(cancellationToken);
         return vinculo;
     }
@@ -99,11 +100,12 @@ public class ProdutoOrdemProducaoServices
 
         bool jaAssociada = await _context.ProdutosOrdensProducao.AnyAsync(
             x => x.OrdemProducaoId == data.OrdemProducaoId &&
+                 x.ProdutoId == data.ProdutoId &&
                  (!ignorarId.HasValue || x.Id != ignorarId.Value),
             cancellationToken);
         if (jaAssociada)
         {
-            throw new ConflitoNegocioException("A ordem de produção já possui um produto.");
+            throw new ConflitoNegocioException("O produto já foi incluído nesta ordem de produção.");
         }
     }
 }

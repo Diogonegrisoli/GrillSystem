@@ -32,6 +32,32 @@ public class MovimentacaoEstoqueService
         ?? throw new KeyNotFoundException(
             $"A movimentação de estoque com o id {id} não foi localizada.");
 
+    public async Task<decimal> ObterUltimoCusto(
+        int materiaPrimaId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await _context.MateriasPrimas.AnyAsync(x => x.Id == materiaPrimaId, cancellationToken))
+            throw new KeyNotFoundException($"A matéria-prima com o id {materiaPrimaId} não foi localizada.");
+
+        decimal? custoCompra = await _context.PedidosCompraMateriasPrimas
+            .AsNoTracking()
+            .Where(x => x.MateriaPrimaId == materiaPrimaId)
+            .OrderByDescending(x => x.PedidoCompraId)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (decimal?)x.CustoUnitario)
+            .FirstOrDefaultAsync(cancellationToken);
+        decimal? custoMovimentacao = await _context.MovimentacoesEstoque
+            .AsNoTracking()
+            .Where(x => x.MateriaPrimaId == materiaPrimaId && x.CustoUnitario > 0)
+            .OrderByDescending(x => x.Data)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (decimal?)x.CustoUnitario)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return custoCompra ?? custoMovimentacao
+            ?? throw new RegraNegocioException("A matéria-prima ainda não possui custo registrado em uma compra.");
+    }
+
     public async Task<MovimentacaoEstoque> Create(
         MovimentacaoEstoqueDto data,
         CancellationToken cancellationToken = default)

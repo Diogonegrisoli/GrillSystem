@@ -20,6 +20,19 @@ namespace GrillSystem.Dto
         public decimal Desconto { get; set; }
         [Range(1, 120)]
         public int Parcelas { get; set; } = 1;
+
+        [Required(ErrorMessage = "Inclua ao menos um produto na venda.")]
+        [MinLength(1, ErrorMessage = "Inclua ao menos um produto na venda.")]
+        public List<ItemPedidoVendaDto> Itens { get; set; } = [];
+    }
+
+    public class ItemPedidoVendaDto
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "O produto deve ser informado!")]
+        public int ProdutoId { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "A quantidade deve ser maior que zero!")]
+        public int Quantidade { get; set; }
     }
 
 

@@ -44,6 +44,9 @@ public class ProdutoPedidoVendaServices
             throw new RegraNegocioException("O produto está inativo.");
         await ValidarPedidoEditavel(data.PedidoVendaId, cancellationToken);
         await ValidarDuplicidade(data.PedidoVendaId, data.ProdutoId, null, cancellationToken);
+        if (produto.Quantidade < data.Quantidade)
+            throw new RegraNegocioException(
+                $"Estoque insuficiente para o produto {produto.Descricao}. Disponível: {produto.Quantidade}; solicitado: {data.Quantidade}.");
 
         var item = new ProdutoPedidoVenda(
             data.Quantidade,
@@ -80,6 +83,10 @@ public class ProdutoPedidoVendaServices
         await ValidarPedidoEditavel(item.PedidoVendaId, cancellationToken);
         await ValidarPedidoEditavel(data.PedidoVendaId, cancellationToken);
         await ValidarDuplicidade(data.PedidoVendaId, data.ProdutoId, id, cancellationToken);
+
+        if (produto.Quantidade < data.Quantidade)
+            throw new RegraNegocioException(
+                $"Estoque insuficiente para o produto {produto.Descricao}. Disponível: {produto.Quantidade}; solicitado: {data.Quantidade}.");
 
         item.Quantidade = data.Quantidade;
         item.PrecoUnitario = produto.Preco;
@@ -165,5 +172,36 @@ public class ProdutoPedidoVendaServices
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ValorTotal, total), cancellationToken);
         await SincronizacaoFinanceira.AtualizarRecebimento(
             _context, pedidoId, total, cancellationToken);
+        if (total > 0 && !await _context.ContasReceber.AnyAsync(
+                x => x.PedidoVendaId == pedidoId, cancellationToken))
+        {
+            var pedido = await _context.PedidosVenda.AsNoTracking()
+                .SingleAsync(x => x.Id == pedidoId, cancellationToken);
+            if (pedido.FormaPagamento.HasValue)
+            {
+                var conta = new ContaReceber(
+                    total,
+                    pedido.DataEntrega,
+                    StatusPagamento.Pendente,
+                    null,
+                    pedido.FormaPagamento.Value,
+                    pedidoId)
+                {
+                    Observacao = $"Gerada automaticamente pelo pedido de venda #{pedidoId}."
+                };
+                foreach (var (numero, valor, vencimento) in Parcelamento.Gerar(
+                    total, pedido.Parcelas, pedido.DataEntrega))
+                {
+                    conta.Parcelas.Add(new ContaReceberParcelada
+                    {
+                        NumeroParcela = numero,
+                        ValorParcela = valor,
+                        DataVencimento = vencimento
+                    });
+                }
+                _context.ContasReceber.Add(conta);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+        }
     }
 }

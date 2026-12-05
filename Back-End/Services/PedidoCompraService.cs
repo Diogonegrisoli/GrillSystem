@@ -35,12 +35,15 @@ public class PedidoCompraService
         PedidoCompraDto data,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         ValidarDatas(data.DataPedido, data.DataEntrega);
         await ValidarReferencias(data.FornecedorId, data.FuncionarioId, cancellationToken);
+        await ValidarItensCadastro(data.Itens, cancellationToken);
+        decimal valorTotal = data.Itens.Sum(x => x.Quantidade * x.CustoUnitario);
         var pedido = new PedidoCompra(
             data.DataPedido,
             data.DataEntrega,
-            0,
+            valorTotal,
             data.FornecedorId,
             data.FuncionarioId)
         {
@@ -49,7 +52,78 @@ public class PedidoCompraService
         };
         _context.PedidosCompra.Add(pedido);
         await _context.SaveChangesAsync(cancellationToken);
+
+        _context.PedidosCompraMateriasPrimas.AddRange(data.Itens.Select(item =>
+            new PedidoCompraMateriaPrima(
+                pedido.Id,
+                item.MateriaPrimaId,
+                item.Quantidade,
+                item.CustoUnitario)));
+
+        if (data.FormaPagamento.HasValue)
+        {
+            int categoriaFinanceiraId = await ObterCategoriaAquisicaoEstoque(cancellationToken);
+            DateOnly primeiroVencimento = data.DataEntrega ?? data.DataPedido;
+            var conta = new ContaPagar(
+                valorTotal,
+                data.FormaPagamento.Value,
+                DateTime.Now,
+                primeiroVencimento.ToDateTime(TimeOnly.MinValue),
+                null,
+                pedido.Id)
+            {
+                CategoriaFinanceiraId = categoriaFinanceiraId,
+                Observacao = $"Gerada automaticamente pelo pedido de compra #{pedido.Id}."
+            };
+            foreach (var (numero, valor, vencimento) in Parcelamento.Gerar(
+                valorTotal, data.Parcelas, primeiroVencimento))
+            {
+                conta.Parcelas.Add(new ContaPagarParcelada
+                {
+                    NumeroParcela = numero,
+                    ValorParcela = valor,
+                    DataVencimento = vencimento
+                });
+            }
+            _context.ContasPagar.Add(conta);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return pedido;
+    }
+
+    private async Task ValidarItensCadastro(
+        IReadOnlyCollection<ItemPedidoCompraDto> itens,
+        CancellationToken cancellationToken)
+    {
+        if (itens.Count == 0)
+            throw new RegraNegocioException("Inclua ao menos uma matéria-prima na compra.");
+        if (itens.Any(x => x.MateriaPrimaId <= 0 || x.Quantidade <= 0 || x.CustoUnitario <= 0))
+            throw new RegraNegocioException(
+                "Todos os itens devem possuir matéria-prima, quantidade e custo unitário válidos.");
+
+        int[] ids = itens.Select(x => x.MateriaPrimaId).Distinct().ToArray();
+        if (ids.Length != itens.Count)
+            throw new RegraNegocioException("Uma matéria-prima não pode ser incluída mais de uma vez na compra.");
+        int materiasAtivas = await _context.MateriasPrimas.CountAsync(
+            x => ids.Contains(x.Id) && x.Situacao == SituacaoCadastro.Ativo,
+            cancellationToken);
+        if (materiasAtivas != ids.Length)
+            throw new RegraNegocioException("Uma ou mais matérias-primas não existem ou estão inativas.");
+    }
+
+    private async Task<int> ObterCategoriaAquisicaoEstoque(CancellationToken cancellationToken)
+    {
+        var categoria = await _context.CategoriasFinanceiras.FirstOrDefaultAsync(
+            x => x.Nome == "Aquisição de estoque" && x.Tipo == TipoCategoria.Despesa,
+            cancellationToken);
+        if (categoria is not null) return categoria.Id;
+
+        categoria = new CategoriaFinanceira("Aquisição de estoque", TipoCategoria.Despesa);
+        _context.CategoriasFinanceiras.Add(categoria);
+        await _context.SaveChangesAsync(cancellationToken);
+        return categoria.Id;
     }
 
     public async Task<PedidoCompra> Update(

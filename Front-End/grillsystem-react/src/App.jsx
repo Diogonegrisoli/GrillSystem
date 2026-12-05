@@ -1,69 +1,73 @@
 import { useCallback, useEffect, useState } from 'react'
-import './App.css'
-import DashboardPage from './components/DashboardPage'
-import LoginPage from './components/LoginPage'
-import ResourcePage from './components/ResourcePage'
-import Shell from './components/Shell'
-import { modules } from './config/modules'
-import { getToken, http, setToken } from './lib/api'
+import LayoutPrincipal from './components/LayoutPrincipal'
+import { definirToken, obterToken, requisicoes } from './services/clienteApi'
+import PaginaAcesso from './pages/PaginaAcesso'
+import PaginaNaoEncontrada from './pages/PaginaNaoEncontrada'
+import PaginaPainel from './pages/PaginaPainel'
+import { paginasDosModulos } from './pages/paginasDosModulos'
 
-function currentRoute() {
+function obterRotaAtual() {
   return window.location.hash.replace(/^#\/?/, '') || 'dashboard'
 }
 
 export default function App() {
-  const [session, setSession] = useState({ loading: Boolean(getToken()), user: null })
-  const [route, setRoute] = useState(currentRoute())
-  const [toast, setToast] = useState(null)
+  const [sessao, definirSessao] = useState({ carregando: Boolean(obterToken()), usuario: null })
+  const [rota, definirRota] = useState(obterRotaAtual())
+  const [aviso, definirAviso] = useState(null)
 
-  const logout = useCallback(() => {
-    setToken(null)
-    setSession({ loading: false, user: null })
+  const sair = useCallback(() => {
+    definirToken(null)
+    definirSessao({ carregando: false, usuario: null })
     window.location.hash = ''
   }, [])
 
-  const loadUser = useCallback(async () => {
-    if (!getToken()) { setSession({ loading: false, user: null }); return }
+  const carregarUsuario = useCallback(async () => {
+    if (!obterToken()) { definirSessao({ carregando: false, usuario: null }); return }
     try {
-      const user = await http.get('/auth/me')
-      setSession({ loading: false, user })
+      const usuario = await requisicoes.get('/auth/me')
+      definirSessao({ carregando: false, usuario })
     } catch {
-      logout()
+      sair()
     }
-  }, [logout])
+  }, [sair])
 
   // A sessão armazenada precisa ser validada na API quando a aplicação inicia.
   // oxlint-disable-next-line react/set-state-in-effect
-  useEffect(() => { loadUser() }, [loadUser])
+  useEffect(() => { carregarUsuario() }, [carregarUsuario])
   useEffect(() => {
-    const change = () => setRoute(currentRoute())
-    const unauthorized = () => logout()
-    window.addEventListener('hashchange', change)
-    window.addEventListener('imperiosys:unauthorized', unauthorized)
-    return () => { window.removeEventListener('hashchange', change); window.removeEventListener('imperiosys:unauthorized', unauthorized) }
-  }, [logout])
+    const alterar = () => definirRota(obterRotaAtual())
+    const naoAutorizado = () => sair()
+    window.addEventListener('hashchange', alterar)
+    window.addEventListener('imperiosys:unauthorized', naoAutorizado)
+    return () => { window.removeEventListener('hashchange', alterar); window.removeEventListener('imperiosys:unauthorized', naoAutorizado) }
+  }, [sair])
 
-  function navigate(next) {
-    window.location.hash = `/${next}`
-    setRoute(next)
+  function navegar(proximaRota) {
+    window.location.hash = `/${proximaRota}`
+    definirRota(proximaRota)
   }
 
-  function notify(message, type = 'success') {
-    setToast({ message, type })
-    window.clearTimeout(notify.timer)
-    notify.timer = window.setTimeout(() => setToast(null), 4500)
+  function notificar(mensagem, tipo = 'success') {
+    definirAviso({ mensagem, tipo })
+    window.clearTimeout(notificar.temporizador)
+    notificar.temporizador = window.setTimeout(() => definirAviso(null), 4500)
   }
 
-  if (session.loading) return <div className="app-loading"><span className="spinner" /><strong>Carregando ImpérioSys...</strong></div>
-  if (!session.user) return <LoginPage onLogin={loadUser} />
+  if (sessao.carregando) return <div className="grid min-h-screen place-items-center bg-slate-50"><div className="text-center"><span className="mx-auto block size-9 animate-spin rounded-full border-4 border-brand-100 border-t-brand-700" /><strong className="mt-4 block text-sm text-slate-600">Carregando GrillSystem...</strong></div></div>
+  if (!sessao.usuario) return <PaginaAcesso aoEntrar={carregarUsuario} />
 
-  const config = modules[route]
+  const [chaveModulo, acao] = rota.split('/')
+  const PaginaModulo = paginasDosModulos[chaveModulo]
+  const pagina = rota === 'dashboard'
+    ? <PaginaPainel usuario={sessao.usuario} aoNavegar={navegar} />
+    : PaginaModulo && (!acao || acao === 'novo')
+      ? <PaginaModulo acao={acao} usuario={sessao.usuario} aoNavegar={navegar} notificar={notificar} />
+      : <PaginaNaoEncontrada aoNavegar={navegar} />
+
   return (
-    <Shell route={route} user={session.user} onNavigate={navigate} onLogout={logout}>
-      {route === 'dashboard' && <DashboardPage user={session.user} onNavigate={navigate} />}
-      {config && <ResourcePage config={config} notify={notify} />}
-      {!config && route !== 'dashboard' && <section className="empty-state"><strong>Página não encontrada</strong><button className="button primary" onClick={() => navigate('dashboard')}>Voltar à visão geral</button></section>}
-      {toast && <div className={`toast ${toast.type}`} role="status">{toast.message}<button onClick={() => setToast(null)}>×</button></div>}
-    </Shell>
+    <LayoutPrincipal rota={rota} usuario={sessao.usuario} aoNavegar={navegar} aoSair={sair}>
+      {pagina}
+      {aviso && <div className={`fixed right-5 bottom-5 z-50 flex max-w-md items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium text-white shadow-2xl ${aviso.tipo === 'error' ? 'bg-red-600' : 'bg-emerald-600'}`} role="status">{aviso.mensagem}<button className="ml-auto text-xl" onClick={() => definirAviso(null)}>×</button></div>}
+    </LayoutPrincipal>
   )
 }

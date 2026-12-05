@@ -3,6 +3,14 @@ using System.ComponentModel.DataAnnotations;
 
 namespace GrillSystem.Dto
 {
+    public class BaixaContaDto
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione um caixa válido.")]
+        public int CaixaId { get; set; }
+        [MaxLength(300)]
+        public string Descricao { get; set; } = string.Empty;
+    }
+
     public class ContaReceberDto
     {
         [Required(ErrorMessage = "É necessário informar a data de vencimento!")]

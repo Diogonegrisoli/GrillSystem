@@ -63,6 +63,14 @@ namespace GrillSystem.Controllers
             }
         }
 
+        [HttpPost("{id:int}/concluir")]
+        public async Task<IActionResult> Concluir(
+            int id, [FromBody] BaixaContaDto baixa, CancellationToken cancellationToken)
+        {
+            await _service.Concluir(id, baixa, cancellationToken);
+            return NoContent();
+        }
+
         [Authorize(Policy = Politicas.GerenciarSistema)]
         [HttpDelete("{id}")]
         public async Task<ActionResult<ContaReceber>> Delete(int id)

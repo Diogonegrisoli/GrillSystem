@@ -27,12 +27,11 @@ public class MateriaPrimaServices
         MateriaPrimaDto data,
         CancellationToken cancellationToken = default)
     {
-        string codigo = data.Codigo.Trim();
-        await ValidarCodigo(codigo, null, cancellationToken);
+        string codigo = $"MP-{Guid.NewGuid():N}"[..11].ToUpperInvariant();
         var materiaPrima = new MateriaPrima(
             codigo,
             data.Descricao.Trim(),
-            0,
+            data.Quantidade,
             data.QuantidadeMinima,
             data.UnidadeMedida)
         {
@@ -52,10 +51,8 @@ public class MateriaPrimaServices
         var materiaPrima = await _context.MateriasPrimas
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException($"A matéria-prima com o id {id} não foi localizada.");
-        string codigo = data.Codigo.Trim();
-        await ValidarCodigo(codigo, id, cancellationToken);
-        materiaPrima.Codigo = codigo;
         materiaPrima.Descricao = data.Descricao.Trim();
+        materiaPrima.Quantidade = data.Quantidade;
         materiaPrima.QuantidadeMinima = data.QuantidadeMinima;
         materiaPrima.UnidadeMedida = data.UnidadeMedida;
         materiaPrima.Situacao = data.Situacao;
@@ -82,16 +79,4 @@ public class MateriaPrimaServices
         return materiaPrima;
     }
 
-    private async Task ValidarCodigo(
-        string codigo,
-        int? ignorarId,
-        CancellationToken cancellationToken)
-    {
-        if (await _context.MateriasPrimas.AnyAsync(
-                x => x.Codigo == codigo && (!ignorarId.HasValue || x.Id != ignorarId),
-                cancellationToken))
-        {
-            throw new ConflitoNegocioException("O código da matéria-prima já está cadastrado.");
-        }
-    }
 }

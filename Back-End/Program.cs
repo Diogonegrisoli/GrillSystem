@@ -171,6 +171,7 @@ builder.Services.AddScoped<UsuarioServices>();
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<EnderecoService>();
 builder.Services.AddScoped<CaixaService>();
+builder.Services.AddScoped<PerfilService>();
 
 var app = builder.Build();
 

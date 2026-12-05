@@ -136,6 +136,7 @@ namespace GrillSystem.Data
                 entity.HasIndex(x => x.Cpf).IsUnique();
                 entity.Property(x => x.Nome).HasMaxLength(100);
                 entity.Property(x => x.Cpf).HasMaxLength(11);
+                entity.Property(x => x.Celular).HasMaxLength(15);
             });
 
             builder.Entity<Fornecedor>(entity =>
@@ -205,7 +206,7 @@ namespace GrillSystem.Data
             builder.Entity<ProdutoOrdemProducao>(entity =>
             {
                 entity.HasIndex(x => new { x.OrdemProducaoId, x.ProdutoId }).IsUnique();
-                entity.HasIndex(x => x.OrdemProducaoId).IsUnique();
+                entity.Property(x => x.Quantidade).HasDefaultValue(1);
                 entity.HasOne(x => x.Produto).WithMany().OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(x => x.OrdemProducao).WithMany().OnDelete(DeleteBehavior.Restrict);
             });
@@ -239,6 +240,7 @@ namespace GrillSystem.Data
                 entity.HasIndex(x => x.PedidoCompraId).IsUnique();
                 entity.Property(x => x.Valor).HasPrecision(18, 2);
                 entity.HasOne(x => x.PedidoCompra).WithMany().OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.CategoriaFinanceira).WithMany().OnDelete(DeleteBehavior.Restrict);
             });
 
             builder.Entity<MovimentacaoEstoque>(entity =>

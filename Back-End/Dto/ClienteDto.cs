@@ -14,14 +14,12 @@ namespace GrillSystem.Dto
         [Required(ErrorMessage = "Tipo do cliente é obrigatório!")]
         [EnumDataType(typeof(TipoCliente))]
         public TipoCliente? Tipo { get; set; }
-        [Required(ErrorMessage = "O telefone é obrigatório!")]
-        [MinLength(10, ErrorMessage = "Telefone inválido!")]
         [MaxLength(15, ErrorMessage = "Telefone inválido!")]
         public string Telefone { get; set; } = string.Empty;
         [MaxLength(200, ErrorMessage = "Endereço deve ter no máximo 200 caracteres!")]
         public string Endereco { get; set; } = string.Empty;
         [EmailAddress, MaxLength(250)]
-        public string Email { get; set; } = string.Empty;
+        public string? Email { get; set; }
         [MaxLength(15)]
         public string Celular { get; set; } = string.Empty;
         [MaxLength(1000)]
@@ -38,14 +36,12 @@ namespace GrillSystem.Dto
         [Required(ErrorMessage = "O nome é obrigatório!")]
         [MaxLength(150, ErrorMessage = "Nome deve ter no máximo 150 caracteres.")]
         public string Nome { get; set; } = string.Empty;
-        [Required(ErrorMessage = "O telefone é obrigatório!")]
-        [MinLength(10, ErrorMessage = "Telefone inválido!")]
         [MaxLength(15, ErrorMessage = "Telefone inválido!")]
         public string Telefone { get; set; } = string.Empty;
         [MaxLength(200, ErrorMessage = "Endereço deve ter no máximo 200 caracteres!")]
         public string Endereco { get; set; } = string.Empty;
         [EmailAddress, MaxLength(250)]
-        public string Email { get; set; } = string.Empty;
+        public string? Email { get; set; }
         [MaxLength(15)]
         public string Celular { get; set; } = string.Empty;
         [MaxLength(1000)]

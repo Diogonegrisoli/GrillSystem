@@ -37,7 +37,7 @@ public class FornecedorService
             data.RazaoSocial.Trim(),
             data.NomeFantasia.Trim(),
             cnpj,
-            data.Email.Trim(),
+            (data.Email ?? string.Empty).Trim(),
             data.Endereco.Trim())
         {
             Contrato = data.Contrato.Trim(),
@@ -59,7 +59,7 @@ public class FornecedorService
             ?? throw new KeyNotFoundException($"O fornecedor com o id {id} não foi localizado.");
         fornecedor.RazaoSocial = data.RazaoSocial.Trim();
         fornecedor.NomeFantasia = data.NomeFantasia.Trim();
-        fornecedor.Email = data.Email.Trim();
+        fornecedor.Email = (data.Email ?? string.Empty).Trim();
         fornecedor.Endereco = data.Endereco.Trim();
         fornecedor.Contrato = data.Contrato.Trim();
         fornecedor.Celular = data.Celular.Trim();

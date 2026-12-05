@@ -138,5 +138,55 @@ public class PedidoCompraMateriaPrimaService
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ValorTotal, total), cancellationToken);
         await SincronizacaoFinanceira.AtualizarPagamento(
             _context, pedidoId, total, cancellationToken);
+        if (total > 0 && !await _context.ContasPagar.AnyAsync(
+                x => x.PedidoCompraId == pedidoId, cancellationToken))
+        {
+            var pedido = await _context.PedidosCompra.AsNoTracking()
+                .SingleAsync(x => x.Id == pedidoId, cancellationToken);
+            if (pedido.FormaPagamento.HasValue)
+            {
+                int categoriaFinanceiraId = await ObterCategoriaAquisicaoEstoque(cancellationToken);
+                DateOnly primeiroVencimento = pedido.DataEntrega ?? pedido.DataPedido;
+                var conta = new ContaPagar(
+                    total,
+                    pedido.FormaPagamento.Value,
+                    DateTime.Now,
+                    primeiroVencimento.ToDateTime(TimeOnly.MinValue),
+                    null,
+                    pedidoId)
+                {
+                    CategoriaFinanceiraId = categoriaFinanceiraId,
+                    Observacao = $"Gerada automaticamente pelo pedido de compra #{pedidoId}."
+                };
+                foreach (var (numero, valor, vencimento) in Parcelamento.Gerar(
+                    total, pedido.Parcelas, primeiroVencimento))
+                {
+                    conta.Parcelas.Add(new ContaPagarParcelada
+                    {
+                        NumeroParcela = numero,
+                        ValorParcela = valor,
+                        DataVencimento = vencimento
+                    });
+                }
+                _context.ContasPagar.Add(conta);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+        }
+    }
+
+    private async Task<int> ObterCategoriaAquisicaoEstoque(CancellationToken cancellationToken)
+    {
+        var categoria = await _context.CategoriasFinanceiras.FirstOrDefaultAsync(
+            x => x.Nome == "Aquisição de estoque" && x.Tipo == TipoCategoria.Despesa,
+            cancellationToken);
+        if (categoria is not null)
+        {
+            return categoria.Id;
+        }
+
+        categoria = new CategoriaFinanceira("Aquisição de estoque", TipoCategoria.Despesa);
+        _context.CategoriasFinanceiras.Add(categoria);
+        await _context.SaveChangesAsync(cancellationToken);
+        return categoria.Id;
     }
 }

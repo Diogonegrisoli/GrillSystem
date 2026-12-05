@@ -200,6 +200,9 @@ namespace GrillSystem.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("CategoriaFinanceiraId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("DataEmissao")
                         .HasColumnType("datetime(6)");
 
@@ -214,7 +217,7 @@ namespace GrillSystem.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("varchar(1000)");
 
-                    b.Property<int>("PedidoCompraId")
+                    b.Property<int?>("PedidoCompraId")
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
@@ -228,6 +231,8 @@ namespace GrillSystem.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaFinanceiraId");
 
                     b.HasIndex("PedidoCompraId")
                         .IsUnique();
@@ -476,6 +481,11 @@ namespace GrillSystem.Migrations
                         .HasColumnType("int");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Celular")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("varchar(15)");
 
                     b.Property<string>("Cpf")
                         .IsRequired()
@@ -977,10 +987,12 @@ namespace GrillSystem.Migrations
                     b.Property<int>("ProdutoId")
                         .HasColumnType("int");
 
-                    b.HasKey("Id");
+                    b.Property<int>("Quantidade")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
-                    b.HasIndex("OrdemProducaoId")
-                        .IsUnique();
+                    b.HasKey("Id");
 
                     b.HasIndex("ProdutoId");
 
@@ -1325,11 +1337,18 @@ namespace GrillSystem.Migrations
 
             modelBuilder.Entity("GrillSystem.Models.ContaPagar", b =>
                 {
+                    b.HasOne("GrillSystem.Models.CategoriaFinanceira", "CategoriaFinanceira")
+                        .WithMany()
+                        .HasForeignKey("CategoriaFinanceiraId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("GrillSystem.Models.PedidoCompra", "PedidoCompra")
                         .WithMany()
                         .HasForeignKey("PedidoCompraId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CategoriaFinanceira");
 
                     b.Navigation("PedidoCompra");
                 });

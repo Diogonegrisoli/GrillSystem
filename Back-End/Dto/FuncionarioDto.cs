@@ -12,5 +12,7 @@ namespace GrillSystem.Dto
         [Required(ErrorMessage = "O CPF é obrigatório!")]
         [MinLength(11, ErrorMessage = "O CPF é inválido!")]
         public string Cpf { get; set; } = string.Empty;
+        [MaxLength(15)]
+        public string Celular { get; set; } = string.Empty;
     }
 }

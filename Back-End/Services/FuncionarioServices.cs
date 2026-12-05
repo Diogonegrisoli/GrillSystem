@@ -30,7 +30,7 @@ public class FuncionarioServices
     {
         string cpf = Validacoes.ValidarCpf(data.Cpf);
         await ValidarCpfDuplicado(cpf, null, cancellationToken);
-        var funcionario = new Funcionario(data.Nome.Trim(), cpf);
+        var funcionario = new Funcionario(data.Nome.Trim(), cpf, data.Celular.Trim());
         _context.Funcionarios.Add(funcionario);
         await _context.SaveChangesAsync(cancellationToken);
         return funcionario;
@@ -48,6 +48,7 @@ public class FuncionarioServices
         await ValidarCpfDuplicado(cpf, id, cancellationToken);
         funcionario.Nome = data.Nome.Trim();
         funcionario.Cpf = cpf;
+        funcionario.Celular = data.Celular.Trim();
         await _context.SaveChangesAsync(cancellationToken);
         return funcionario;
     }

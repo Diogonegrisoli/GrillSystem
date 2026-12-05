@@ -35,6 +35,7 @@ public class PedidoVendaServices
         PedidoVendaDto data,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         ValidarDatas(data.DataPedido, data.DataEntrega);
         if (!await _context.Clientes.AnyAsync(x => x.Id == data.ClienteId &&
                 x.Situacao == SituacaoCadastro.Ativo, cancellationToken))
@@ -42,20 +43,87 @@ public class PedidoVendaServices
             throw new RegraNegocioException("O cliente da venda não existe ou está inativo.");
         }
 
-        if (data.Desconto != 0)
-        {
-            throw new RegraNegocioException("Inclua os produtos antes de aplicar um desconto.");
-        }
         await ValidarFuncionario(data.FuncionarioId, cancellationToken);
-        var pedido = new PedidoVenda(data.DataPedido, data.DataEntrega, 0, data.ClienteId)
+        var produtos = await ValidarEObterProdutos(data.Itens, cancellationToken);
+        decimal valorBruto = data.Itens.Sum(item =>
+            item.Quantidade * produtos[item.ProdutoId].Preco);
+        if (data.Desconto > valorBruto)
+            throw new RegraNegocioException("O desconto não pode superar o valor dos produtos.");
+        decimal valorTotal = valorBruto - data.Desconto;
+
+        var pedido = new PedidoVenda(data.DataPedido, data.DataEntrega, valorTotal, data.ClienteId)
         {
             FuncionarioId = data.FuncionarioId,
             FormaPagamento = data.FormaPagamento,
-            Parcelas = data.Parcelas
+            Parcelas = data.Parcelas,
+            Desconto = data.Desconto
         };
         _context.PedidosVenda.Add(pedido);
         await _context.SaveChangesAsync(cancellationToken);
+
+        _context.ProdutosPedidosVenda.AddRange(data.Itens.Select(item =>
+            new ProdutoPedidoVenda(
+                item.Quantidade,
+                produtos[item.ProdutoId].Preco,
+                item.ProdutoId,
+                pedido.Id)));
+
+        if (data.FormaPagamento.HasValue && valorTotal > 0)
+        {
+            var conta = new ContaReceber(
+                valorTotal,
+                data.DataEntrega,
+                StatusPagamento.Pendente,
+                null,
+                data.FormaPagamento.Value,
+                pedido.Id)
+            {
+                Observacao = $"Gerada automaticamente pelo pedido de venda #{pedido.Id}."
+            };
+            foreach (var (numero, valor, vencimento) in Parcelamento.Gerar(
+                valorTotal, data.Parcelas, data.DataEntrega))
+            {
+                conta.Parcelas.Add(new ContaReceberParcelada
+                {
+                    NumeroParcela = numero,
+                    ValorParcela = valor,
+                    DataVencimento = vencimento
+                });
+            }
+            _context.ContasReceber.Add(conta);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return pedido;
+    }
+
+    private async Task<Dictionary<int, Produto>> ValidarEObterProdutos(
+        IReadOnlyCollection<ItemPedidoVendaDto> itens,
+        CancellationToken cancellationToken)
+    {
+        if (itens.Count == 0)
+            throw new RegraNegocioException("Inclua ao menos um produto na venda.");
+        if (itens.Any(x => x.ProdutoId <= 0 || x.Quantidade <= 0))
+            throw new RegraNegocioException("Todos os itens devem possuir produto e quantidade válidos.");
+
+        int[] ids = itens.Select(x => x.ProdutoId).Distinct().ToArray();
+        if (ids.Length != itens.Count)
+            throw new RegraNegocioException("Um produto não pode ser incluído mais de uma vez na venda.");
+        var produtos = await _context.Produtos.AsNoTracking()
+            .Where(x => ids.Contains(x.Id) && x.Situacao == SituacaoCadastro.Ativo)
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        if (produtos.Count != ids.Length)
+            throw new RegraNegocioException("Um ou mais produtos não existem ou estão inativos.");
+
+        foreach (var item in itens)
+        {
+            var produto = produtos[item.ProdutoId];
+            if (produto.Quantidade < item.Quantidade)
+                throw new RegraNegocioException(
+                    $"Estoque insuficiente para o produto {produto.Descricao}. Disponível: {produto.Quantidade}; solicitado: {item.Quantidade}.");
+        }
+        return produtos;
     }
 
     public async Task<PedidoVenda> Update(

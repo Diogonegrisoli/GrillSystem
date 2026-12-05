@@ -148,6 +148,60 @@ public class ContaReceberServices
         return conta;
     }
 
+    public async Task Concluir(
+        int id,
+        BaixaContaDto baixa,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var conta = await _context.ContasReceber.Include(x => x.Parcelas)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new KeyNotFoundException($"A conta a receber com o id {id} não foi localizada.");
+        if (conta.StatusPagamento == StatusPagamento.Cancelado)
+            throw new RegraNegocioException("Uma conta cancelada não pode ser concluída.");
+        if (conta.StatusPagamento == StatusPagamento.Pago) return;
+
+        var parcelasPendentes = conta.Parcelas
+            .Where(x => x.Situacao == SituacaoParcela.Pendente).OrderBy(x => x.NumeroParcela).ToList();
+        if (parcelasPendentes.Count == 0)
+            throw new RegraNegocioException("A conta não possui parcelas pendentes para receber.");
+
+        decimal valorTotal = parcelasPendentes.Sum(x => x.ValorParcela);
+        if (valorTotal <= 0)
+            throw new RegraNegocioException("O valor do recebimento deve ser maior que zero.");
+        int caixasAtualizados = await _context.Caixas
+            .Where(x => x.Id == baixa.CaixaId && x.Situacao == SituacaoCaixa.Aberto)
+            .ExecuteUpdateAsync(
+                atualizacao => atualizacao.SetProperty(
+                    caixa => caixa.SaldoFinal,
+                    caixa => caixa.SaldoFinal + valorTotal),
+                cancellationToken);
+        if (caixasAtualizados == 0)
+            throw new RegraNegocioException("Selecione um caixa aberto para registrar o recebimento.");
+
+        DateOnly hoje = DateOnly.FromDateTime(DateTime.Today);
+        string descricao = string.IsNullOrWhiteSpace(baixa.Descricao)
+            ? $"Recebimento da conta #{conta.Id}" : baixa.Descricao.Trim();
+        foreach (var parcela in parcelasPendentes)
+        {
+            parcela.Situacao = SituacaoParcela.Liquidada;
+            parcela.DataRecebimento = hoje;
+            _context.MovimentacoesCaixa.Add(new MovimentacaoCaixa
+            {
+                CaixaId = baixa.CaixaId,
+                TipoMovimentacao = TipoMovimentacaoCaixa.Entrada,
+                DataMovimentacao = DateTime.UtcNow,
+                Valor = parcela.ValorParcela,
+                Descricao = $"{descricao} — parcela {parcela.NumeroParcela}",
+                ParcelaReceberId = parcela.Id
+            });
+        }
+        conta.StatusPagamento = StatusPagamento.Pago;
+        conta.DataRecebimento = hoje;
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     private static void ValidarDatas(
         DateOnly emissao,
         DateOnly vencimento,

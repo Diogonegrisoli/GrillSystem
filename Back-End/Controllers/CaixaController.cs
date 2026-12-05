@@ -31,5 +31,5 @@ public sealed class CaixaController(CaixaService service) : ControllerBase
 
     [Authorize(Policy = Politicas.GerenciarSistema)]
     [HttpPost("{id:int}/fechar")]
-    public Task<Caixa> Fechar(int id, CancellationToken ct) => service.Fechar(id, ct);
+    public Task<Caixa> Fechar(int id, FecharCaixaDto dto, CancellationToken ct) => service.Fechar(id, dto, ct);
 }

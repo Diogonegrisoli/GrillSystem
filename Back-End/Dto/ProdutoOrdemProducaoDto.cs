@@ -11,5 +11,7 @@ namespace GrillSystem.Dto
         [Required(ErrorMessage = "A ordem de produção deve ser informada!")]
         [Range(1, int.MaxValue)]
         public int OrdemProducaoId { get; set; }
+        [Range(1, int.MaxValue, ErrorMessage = "A quantidade a produzir deve ser informada!")]
+        public int Quantidade { get; set; }
     }
 }

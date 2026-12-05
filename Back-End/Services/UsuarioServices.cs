@@ -13,29 +13,31 @@ public class UsuarioServices
     private readonly AppDbContext _context;
     private readonly UserManager<Usuario> _userManager;
     private readonly SignInManager<Usuario> _signInManager;
+    private readonly PerfilService _perfilService;
 
     public UsuarioServices(
         AppDbContext context,
         UserManager<Usuario> userManager,
-        SignInManager<Usuario> signInManager)
+        SignInManager<Usuario> signInManager,
+        PerfilService perfilService)
     {
         _context = context;
         _userManager = userManager;
         _signInManager = signInManager;
+        _perfilService = perfilService;
     }
 
     public Task<bool> HasUsers() => _userManager.Users.AnyAsync();
 
     public async Task<Usuario?> Authenticate(LoginDto data)
     {
-        var usuario = await _userManager.FindByEmailAsync(data.Email.Trim());
-        if (usuario is null)
-        {
-            return null;
-        }
+        string emailNormalizado = _userManager.NormalizeEmail(data.Email.Trim());
+        var usuario = await _userManager.Users
+            .Include(x => x.Funcionario)
+            .FirstOrDefaultAsync(x => x.NormalizedEmail == emailNormalizado);
 
-        await _context.Entry(usuario).Reference(x => x.Funcionario).LoadAsync();
-        if (usuario.Funcionario.Status != StatusFuncionario.Ativo)
+        if (usuario?.Funcionario is null ||
+            usuario.Funcionario.Status != StatusFuncionario.Ativo)
         {
             return null;
         }
@@ -89,7 +91,7 @@ public class UsuarioServices
 
     public async Task<UsuarioResponseDto> Create(UsuarioDto data)
     {
-        string perfil = (await HasUsers()) ? NormalizarPerfil(data.Perfil) : Perfis.Administrador;
+        string perfil = (await HasUsers()) ? await NormalizarPerfil(data.Perfil) : Perfis.Administrador;
         await ValidarFuncionario(data.FuncionarioId);
 
         var usuario = new Usuario
@@ -117,7 +119,7 @@ public class UsuarioServices
             .FirstOrDefaultAsync(x => x.Id == id)
             ?? throw new KeyNotFoundException($"O usuário com o id {id} não foi localizado.");
 
-        string perfil = NormalizarPerfil(data.Perfil);
+        string perfil = await NormalizarPerfil(data.Perfil);
         await GarantirAdministradorRemanescente(usuario, perfil, removendo: data.Bloqueado);
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
@@ -203,18 +205,16 @@ public class UsuarioServices
         }
     }
 
-    private static string NormalizarPerfil(string perfil)
+    private async Task<string> NormalizarPerfil(string perfil)
     {
-        string? encontrado = Perfis.Todos.FirstOrDefault(x =>
-            string.Equals(x, perfil?.Trim(), StringComparison.OrdinalIgnoreCase));
-
-        return encontrado ?? throw new ValidationException(
-            $"Perfil inválido. Valores permitidos: {string.Join(", ", Perfis.Todos)}.");
+        var encontrado = await _context.Roles.FirstOrDefaultAsync(x => x.NormalizedName == perfil.Trim().ToUpper());
+        return encontrado?.Name ?? throw new ValidationException("Perfil inválido.");
     }
 
     private async Task<UsuarioResponseDto> ToResponse(Usuario usuario)
     {
         var perfis = await _userManager.GetRolesAsync(usuario);
+        var permissoes = await _perfilService.PermissoesDosPerfis(perfis);
         bool bloqueado = usuario.LockoutEnd.HasValue && usuario.LockoutEnd > DateTimeOffset.UtcNow;
         return new UsuarioResponseDto(
             usuario.Id,
@@ -222,7 +222,8 @@ public class UsuarioServices
             usuario.FuncionarioId,
             usuario.Funcionario?.Nome ?? string.Empty,
             bloqueado,
-            perfis.ToArray());
+            perfis.ToArray(),
+            permissoes);
     }
 
     private static void EnsureSuccess(IdentityResult result)
